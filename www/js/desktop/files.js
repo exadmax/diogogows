@@ -124,6 +124,49 @@
         try { await guard(() => DK.api('POST', '/fs/move', { space: st.space, sudo: st.sudo, from: from, to: to })); load(); } catch (e) { fail(e); }
       }
 
+      function nameDialog(item) {
+        const space = item ? item.space : st.space;
+        const sudoMode = item ? item.sudo : st.sudo;
+        const dir = item ? item.path.slice(0, item.path.lastIndexOf('/')) || '/' : st.path;
+        const title = item ? 'Renomear' : 'Nova pasta';
+        const dialog = el('dialog');
+        dialog.setAttribute('aria-label', title);
+        const input = el('input', { value: item ? item.name : 'Nova pasta', required: true });
+        const cancel = el('button', { type: 'button', textContent: 'Cancelar', onclick: () => dialog.close() });
+        const ok = el('button', { type: 'submit', className: 'pri', textContent: item ? 'Renomear' : 'Criar' });
+        const form = el('form', { className: 'card' }, el('h1', { textContent: title }),
+          el('label', { textContent: 'Nome' }, input), el('div', { className: 'row' }, ok, cancel));
+        input.oninput = () => input.setCustomValidity('');
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (!dialog.open) return;
+          const name = input.value;
+          if (!name.trim() || name === '.' || name === '..' || /[\\/\x00-\x1f]/.test(name) || new TextEncoder().encode(name).length > 255) {
+            input.setCustomValidity('Informe um nome válido de até 255 bytes, sem barras nem caracteres de controle.');
+            input.reportValidity();
+            return;
+          }
+          dialog.close();
+          if (item && name === item.name) return;
+          const dest = DK.joinPath(dir, name);
+          const data = { space, sudo: sudoMode };
+          const send = () => item
+            ? DK.api('POST', '/fs/move', { ...data, from: item.path, to: dest })
+            : DK.api('POST', '/fs/mkdir', { ...data, path: dest });
+          try {
+            if (space === 'machine') await DK.withUnlock('explorer', sudoMode, send);
+            else await send();
+            if (body.isConnected && st.space === space && st.sudo === sudoMode && st.path === dir) await load();
+          } catch (e) { fail(e); }
+        };
+        dialog.onclose = () => dialog.remove();
+        dialog.append(form);
+        body.append(dialog);
+        dialog.showModal();
+        input.select();
+        input.focus();
+      }
+
       function draw() {
         flist.replaceChildren();
         const t = el('table'), tbody = el('tbody'); t.append(tbody); flist.append(t);
@@ -142,7 +185,7 @@
           tr.append(el('td', { className: 'n', textContent: DK.iconOf(it) + ' ' + e.name, onclick: open, title: 'Clique para abrir' }),
             el('td', { className: 'meta', textContent: k === 'folder' ? '' : DK.fmtSize(e.size) }),
             el('td', { className: 'meta', textContent: DK.fmtDate(e.mtime) }));
-          const rename = () => { const n = prompt('Novo nome:', e.name); if (n && n !== e.name) move(e.path, DK.joinPath(st.path, n)); };
+          const rename = () => nameDialog(it);
           const del = async () => {
             if (!confirm('Apagar “' + e.name + '”' + (k === 'folder' ? ' e tudo que há dentro' : '') + '?' + (st.sudo ? '\n\nVocê está em modo sudo (root).' : ''))) return;
             try { await guard(() => DK.api('DELETE', '/fs' + q('&path=' + encodeURIComponent(e.path)))); load(); } catch (x) { fail(x); }
@@ -218,10 +261,7 @@
       };
       up.onclick = () => { if (st.parent) go(st.parent); };
       rf.onclick = load;
-      nf.onclick = async () => {
-        const n = prompt('Nome da pasta:', 'Nova pasta'); if (!n) return;
-        try { await guard(() => DK.api('POST', '/fs/mkdir', { space: st.space, sudo: st.sudo, path: DK.joinPath(st.path, n) })); load(); } catch (e) { fail(e); }
-      };
+      nf.onclick = () => nameDialog();
       nt.onclick = () => DK.notepadApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
       nd.onclick = () => DK.docApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
       ns.onclick = () => DK.sheetApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
