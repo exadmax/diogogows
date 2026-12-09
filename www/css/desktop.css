@@ -526,3 +526,9 @@ body.webampoff #webamp { display: none !important; }
 .chip { border-radius: 14px; font-size: 12px; }
 .chip.on { background: #dbe7fb; border-color: var(--acc); }
 .homehint { flex: none; }
+
+.flist td.file-actions { display: table-cell; white-space: normal; }
+.transfer-dialog { box-sizing: border-box; width: min(24rem, 92vw); max-height: 85vh; overflow: auto; }
+.transfer-dialog h1, .transfer-dialog p { overflow-wrap: anywhere; }
+.transfer-dialog select { width: 100%; }
+.transfer-dialog .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
