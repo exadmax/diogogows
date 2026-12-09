@@ -167,6 +167,75 @@
         input.focus();
       }
 
+      function transfer(item, action) {
+        if (item.sudo && action === 'Copiar') { status.textContent = 'Saia do modo sudo para copiar arquivos.'; return; }
+        const dialog = el('dialog', { className: 'transfer-dialog' });
+        dialog.setAttribute('aria-label', action);
+        const title = el('h1', { textContent: action + ' ' + item.name });
+        const dest = el('p');
+        const folders = el('select', { size: 6 });
+        folders.setAttribute('aria-label', 'Pastas de destino');
+        const error = el('div', { className: 'err' });
+        error.setAttribute('role', 'alert');
+        const up = el('button', { textContent: 'Subir' });
+        const open = el('button', { textContent: 'Abrir pasta' });
+        const ok = el('button', { className: 'pri', textContent: action + ' aqui' });
+        const cancel = el('button', { textContent: 'Cancelar', onclick: () => dialog.close() });
+        const run = fn => item.space === 'machine' ? DK.withUnlock('explorer', item.sudo, fn) : fn();
+        const scope = { space: item.space, sudo: item.sudo };
+        let current, parent, busy = false;
+        function controls(locked) {
+          busy = locked;
+          folders.disabled = locked;
+          up.disabled = locked || !parent;
+          open.disabled = locked || !folders.value;
+          ok.disabled = locked || !current || DK.joinPath(current, item.name) === item.path;
+        }
+        async function browse(path) {
+          if (busy) return;
+          controls(true);
+          error.textContent = '';
+          try {
+            const query = new URLSearchParams({ space: item.space, path });
+            if (item.sudo) query.set('sudo', '1');
+            const data = await run(async () => {
+              if (!dialog.open) throw new Error('Cancelado.');
+              try { return await DK.api('GET', '/fs/list?' + query); }
+              catch (e) { if (!dialog.open) throw new Error('Cancelado.'); throw e; }
+            });
+            current = data.path;
+            parent = data.parent;
+            dest.textContent = 'Destino: ' + current;
+            folders.replaceChildren(...data.entries.filter(e => e.type === 'dir')
+              .map(e => el('option', { value: e.path, textContent: e.name })));
+            folders.selectedIndex = folders.length ? 0 : -1;
+          } catch (e) { error.textContent = e.message; }
+          finally { controls(false); }
+        }
+        up.onclick = () => browse(parent);
+        open.onclick = folders.ondblclick = () => { if (folders.value) browse(folders.value); };
+        ok.onclick = async () => {
+          if (busy || ok.disabled) return;
+          controls(true);
+          cancel.disabled = true;
+          dialog.oncancel = e => e.preventDefault();
+          try {
+            const to = DK.joinPath(current, item.name);
+            await run(() => DK.api('POST', action === 'Copiar' ? '/fs/copy' : '/fs/move', { ...scope, from: item.path, to }));
+            dialog.close();
+            await load();
+            status.textContent = (action === 'Copiar' ? 'Arquivo copiado para ' : 'Arquivo movido para ') + to;
+          } catch (e) { error.textContent = e.message; }
+          finally { controls(false); cancel.disabled = false; dialog.oncancel = null; }
+        };
+        dialog.onclose = () => dialog.remove();
+        dialog.append(title, dest, folders, el('div', { className: 'row' }, up, open),
+          error, el('div', { className: 'row' }, ok, cancel));
+        body.append(dialog);
+        dialog.showModal();
+        browse(item.path.slice(0, item.path.lastIndexOf('/')) || '/');
+      }
+
       function draw() {
         flist.replaceChildren();
         const t = el('table'), tbody = el('tbody'); t.append(tbody); flist.append(t);
@@ -207,6 +276,12 @@
           const a = el('td', { className: 'a' });
           if (!o.pick) {
             a.append(el('button', { textContent: 'Renomear', onclick: rename }));
+            if (it.type === 'file') {
+              a.classList.add('file-actions');
+              for (const action of ['Copiar', 'Mover']) {
+                a.append(' ', el('button', { textContent: action, onclick: () => transfer(it, action) }));
+              }
+            }
             if (e.type === 'file') a.append(' ', el('a', { href: DK.fileUrl(it, 'download'), textContent: 'Baixar', download: e.name, style: 'font-size:12px' }));
             a.append(' ', el('button', { className: 'del', textContent: 'Apagar', onclick: del }));
           }
