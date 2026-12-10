@@ -139,9 +139,9 @@ func TestUpdates(t *testing.T) {
 		t.Errorf("o resultado deveria ficar guardado: %v", err)
 	}
 
-	// só o Webamp se instala pelo Diogows
-	if w := e.req("POST", "/api/desk/updates/js-dos/apply", nil, cadm); w.Code != 400 {
-		t.Errorf("js-dos é manual: %d", w.Code)
+	// JS Paint não se instala pelo Diogows
+	if w := e.req("POST", "/api/desk/updates/jspaint/apply", nil, cadm); w.Code != 400 {
+		t.Errorf("JS Paint é manual: %d", w.Code)
 	}
 	// pacote com hash errado: não instala
 	integrity = "sha512-" + base64.StdEncoding.EncodeToString(make([]byte, sha512.Size))

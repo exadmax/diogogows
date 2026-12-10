@@ -1,6 +1,6 @@
 (function (DK) {
   // Atualizações (Administração): mostra a versão em uso de cada componente de terceiros e se há uma mais nova (consulta npm, GitHub e o proxy do Go
-  // pelo hub). O Webamp atualiza com um clique; os demais mostram o que fazer. Só o administrador. Veja desk_updates.go e docs/atualizacoes.md.
+  // pelo hub). Componentes compatíveis atualizam aqui; os demais ficam a cargo da próxima versão. Só o administrador. Veja desk_updates.go e docs/atualizacoes.md.
   const el = DK.el;
   const STATUS = {
     atual: ['✔ Atualizado', 'ok'], disponivel: ['⬆ Nova versão', 'upd'], informativo: ['ℹ Pelo CDN', 'meta'], erro: ['⚠ Falhou a consulta', 'err'], 'nao-verificado': ['— Não verificado', 'meta']
@@ -8,14 +8,14 @@
   const when = t => (t ? new Date(t * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
 
   DK.updatesApp = function () {
-    DK.openWindow('updates', 'Atualizações', (body, win) => {
+    DK.openWindow('updates', 'Diogows Update', (body, win) => {
       body.className = 'body flush';
       const bCheck = el('button', { className: 'pri', textContent: '🔄 Verificar agora', title: 'Consulta npm, GitHub e o proxy do Go para ver se há versões novas' });
       const info = el('span', { className: 'meta' });
       const msg = el('div', { className: 'err', style: 'padding:0 10px' });
       const list = el('div', { className: 'ulist' });
       body.append(el('div', { className: 'tb' }, bCheck, el('span', { className: 'sp' }), info), msg, list,
-        el('div', { className: 'meta', style: 'padding:6px 10px', textContent: 'A consulta só lê números de versão em três endereços fixos. Instalar é com você: o Webamp atualiza aqui; os outros mostram o que fazer.' }));
+        el('div', { className: 'meta', style: 'padding:6px 10px', textContent: 'A consulta só lê números de versão em três endereços fixos. Instale os componentes compatíveis aqui, sem terminal. Os demais precisam de uma nova versão do Diogows.' }));
       let open = '';
       const draw = j => {
         info.textContent = 'Última verificação: ' + when(j.checked_at) + (j.auto_days > 0 ? ' · automática a cada ' + j.auto_days + ' dia' + (j.auto_days > 1 ? 's' : '') : ' · automática desligada');
@@ -27,15 +27,15 @@
           if (c.mode === 'auto' && c.status === 'disponivel') {
             const b = el('button', { className: 'pri', textContent: 'Atualizar', title: 'Baixa do npm, confere o hash e passa a usar a versão nova' });
             b.onclick = async () => {
-              b.disabled = true; msg.textContent = '';
-              try { draw(await DK.api('POST', '/updates/' + c.id + '/apply')); DK.toast(c.name + ' atualizado. Reabra o Player de Música para usar a versão nova.'); }
-              catch (e) { msg.textContent = e.message; b.disabled = false; }
+              b.disabled = true; b.textContent = 'Atualizando…'; msg.textContent = '';
+              try { draw(await DK.api('POST', '/updates/' + c.id + '/apply')); DK.toast(c.name + ' atualizado. Feche e reabra o aplicativo para usar a nova versão.'); }
+              catch (e) { msg.textContent = e.message; b.disabled = false; b.textContent = 'Atualizar'; }
             };
             act.append(b);
           } else if (c.status === 'disponivel') {
             act.append(el('button', { textContent: open === c.id ? 'Ocultar' : 'Como atualizar', onclick: () => { open = open === c.id ? '' : c.id; draw(j); } }));
           }
-          if (c.overlay) {
+          if (c.overlay && c.id !== 'emulators') {
             const b = el('button', { textContent: 'Voltar ao pacote', title: 'Descarta a versão baixada e volta à que veio na instalação do Diogows' });
             b.onclick = async () => { try { draw(await DK.api('POST', '/updates/' + c.id + '/revert')); } catch (e) { msg.textContent = e.message; } };
             act.append(' ', b);
@@ -65,5 +65,5 @@
     } catch (e) { /* desligado ou sem permissão */ }
   };
 
-  DK.register({ id: 'updates', icon: '🔄', label: 'Atualizações', group: 1, show: me => me.is_admin, open: DK.updatesApp });
+  DK.register({ id: 'updates', icon: '🔄', label: 'Diogows Update', group: 1, show: me => me.is_admin, open: DK.updatesApp });
 })(window.DK = window.DK || {});

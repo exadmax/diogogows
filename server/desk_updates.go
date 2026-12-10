@@ -4,7 +4,7 @@
 // Só o administrador vê e usa. A consulta vai a três endereços fixos (nada vem de página nem de usuário) e só lê. Instalar é diferente:
 //   - o Webamp é um arquivo único e tem "Atualizar" de um clique: o Diogows baixa o pacote do npm, confere o hash (sha512) e guarda o arquivo em
 //     desk/_vendor/, que tem prioridade sobre o do pacote do Diogows e SOBREVIVE a uma nova instalação (o install.sh refaz só a pasta www);
-//   - os demais ficam como aviso, com o que fazer: o JS Paint tem ajustes nossos no index.html, o js-dos e o ZetaJS precisam combinar com os
+//   - ZetaJS e a dupla js-dos/emulators usam pacotes validados sem executar npm. Os demais ficam como aviso: o JS Paint tem ajustes nossos no index.html, o js-dos e o ZetaJS precisam combinar com os
 //     arquivos que os acompanham e as bibliotecas Go exigem recompilar o Diogows.
 package main
 
@@ -56,12 +56,10 @@ var updCatalog = []updComp{
 	{ID: "webamp", Name: "Webamp (Player de Música)", License: "MIT", Kind: "npm", Ref: "webamp", Mode: "auto", Manifest: "webamp"},
 	{ID: "jspaint", Name: "JS Paint (Paint)", License: "MIT", Kind: "commit", Ref: "1j01/jspaint", Mode: "manual", Manifest: "jspaint",
 		How: "Copie de novo as pastas listadas em docs/licencas.md e refaça o ajuste do index.html (política de conteúdo fechada e remoções). Depois teste abrir e salvar no Paint."},
-	{ID: "js-dos", Name: "js-dos (programas DOS)", License: "GPL-2.0", Kind: "npm", Ref: "js-dos", Mode: "manual", Manifest: "js-dos",
-		How: "Rode npm pack js-dos emulators e troque os arquivos de src/vendor/js-dos/ (o js-dos e o pacote emulators andam juntos). Teste um programa DOS e um sistema virtual."},
+	{ID: "js-dos", Name: "js-dos (programas DOS)", License: "GPL-2.0", Kind: "npm", Ref: "js-dos", Mode: "auto", Manifest: "js-dos"},
 	{ID: "emulators", Name: "emulators (DOSBox e DOSBox-X em WebAssembly)", License: "GPL-2.0", Kind: "npm", Ref: "emulators", Mode: "manual", Manifest: "emulators",
-		How: "Vem junto com o js-dos: atualize os dois juntos (npm pack js-dos emulators)."},
-	{ID: "zetajs", Name: "ZetaJS (LiteOffice Completo)", License: "MIT", Kind: "npm", Ref: "zetajs", Mode: "manual", Manifest: "zetajs",
-		How: "Troque src/vendor/zetajs/zeta.js pelo do pacote npm zetajs. O ZetaOffice em si vem do CDN (sempre a versão mais nova)."},
+		How: "O botão Atualizar do js-dos instala a versão compatível do motor. Uma versão avulsa do motor não é instalada."},
+	{ID: "zetajs", Name: "ZetaJS (LiteOffice Completo)", License: "MIT", Kind: "npm", Ref: "zetajs", Mode: "auto", Manifest: "zetajs"},
 	{ID: "emulatorjs", Name: "EmulatorJS (Emuladores de consoles)", License: "GPL-3.0", Kind: "release", Ref: "EmulatorJS/EmulatorJS", Mode: "manual", CDN: true,
 		How: "O Diogows carrega a versão estável do CDN do EmulatorJS, então já usa a mais nova sem você fazer nada. Só vale agir se você copiou uma versão local para vendor/emulatorjs/data/."},
 	{ID: "go-imap", Name: "go-imap (e-mail, no Diogows)", License: "MIT", Kind: "go", Ref: "github.com/emersion/go-imap/v2", Mode: "manual",
@@ -79,6 +77,7 @@ type updResult struct {
 
 type deskUpdates struct {
 	mu        sync.Mutex
+	applyMu   sync.Mutex
 	checkedAt time.Time
 	res       map[string]updResult
 	busy      bool
@@ -238,7 +237,13 @@ func (d *deskAPI) updInstalled(c updComp) (ver string, overlay bool) {
 	case c.CDN:
 		return "", false
 	}
-	pk := d.vendorManifest()[c.Manifest]
+	built := d.vendorManifest()
+	pk := built[c.Manifest]
+	if group := updGroup(c.ID); group != "" {
+		if s := d.activeAssets(group, built); s.Dir != "" {
+			return s.Versions[c.ID], true
+		}
+	}
 	if c.ID == "webamp" {
 		if ov := d.overlayVersion(); ov != "" {
 			if pk == "" || semCmp(ov, pk) >= 0 {
@@ -268,8 +273,10 @@ func (u *deskUpdates) getJSON(ctx context.Context, url string, v any) error {
 }
 
 type npmDist struct {
-	Version string `json:"version"`
-	Dist    struct {
+	Version         string            `json:"version"`
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
+	Dist            struct {
 		Tarball   string `json:"tarball"`
 		Integrity string `json:"integrity"`
 	} `json:"dist"`
@@ -523,6 +530,7 @@ func (d *deskAPI) updGuard(next deskHandler) deskHandler {
 
 func (d *deskAPI) registerUpdates(mux *http.ServeMux) {
 	d.upd = newDeskUpdates()
+	d.registerUpdateAssets(mux)
 	mux.HandleFunc("GET /api/desk/updates", d.guard(true, false, d.updGuard(func(w http.ResponseWriter, r *http.Request, u *DeskUser) { d.updList(w) })))
 	mux.HandleFunc("POST /api/desk/updates/check", d.guard(true, false, d.updGuard(func(w http.ResponseWriter, r *http.Request, u *DeskUser) {
 		if err := d.updCheck(r.Context()); err != nil {
@@ -533,30 +541,59 @@ func (d *deskAPI) registerUpdates(mux *http.ServeMux) {
 		d.updList(w)
 	})))
 	mux.HandleFunc("POST /api/desk/updates/{id}/apply", d.guard(true, false, d.updGuard(func(w http.ResponseWriter, r *http.Request, u *DeskUser) {
-		if r.PathValue("id") != "webamp" {
-			deskErr(w, http.StatusBadRequest, "este componente é atualizado à mão (veja o que fazer na tela)")
+		id := r.PathValue("id")
+		if id != "webamp" && id != "zetajs" && id != "js-dos" {
+			deskErr(w, http.StatusBadRequest, "este componente não tem instalação direta")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
-		ver, err := d.updApplyWebamp(ctx)
+		if !d.upd.applyMu.TryLock() {
+			deskErr(w, http.StatusConflict, "já há uma atualização em andamento")
+			return
+		}
+		defer d.upd.applyMu.Unlock()
+		var versions map[string]string
+		var err error
+		if id == "webamp" {
+			var ver string
+			ver, err = d.updApplyWebamp(ctx)
+			versions = map[string]string{id: ver}
+		} else {
+			versions, err = d.updApplyAssets(ctx, id)
+		}
 		if err != nil {
 			deskErr(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		d.upd.mu.Lock()
-		d.upd.res["webamp"] = updResult{Latest: ver}
+		for name, version := range versions {
+			if name != "emulators" || d.upd.res[name].Latest == "" {
+				d.upd.res[name] = updResult{Latest: version}
+			}
+		}
 		d.upd.mu.Unlock()
-		log.Printf("desktop: atualizações: %s atualizou o Webamp para %s", u.Username, ver)
+		log.Printf("desktop: atualizações: %s aplicou %v", u.Username, versions)
 		d.updList(w)
 	})))
 	mux.HandleFunc("POST /api/desk/updates/{id}/revert", d.guard(true, false, d.updGuard(func(w http.ResponseWriter, r *http.Request, u *DeskUser) {
-		if r.PathValue("id") != "webamp" {
+		id := r.PathValue("id")
+		if id != "webamp" && updGroup(id) == "" {
 			deskErr(w, http.StatusBadRequest, "nada para desfazer neste componente")
 			return
 		}
-		d.removeOverlay()
-		log.Printf("desktop: atualizações: %s voltou o Webamp à versão do pacote", u.Username)
+		if !d.upd.applyMu.TryLock() {
+			deskErr(w, http.StatusConflict, "já há uma atualização em andamento")
+			return
+		}
+		defer d.upd.applyMu.Unlock()
+		if id == "webamp" {
+			d.removeOverlay()
+		} else if err := os.Remove(filepath.Join(d.assetsRoot(updGroup(id)), "active.json")); err != nil && !os.IsNotExist(err) {
+			deskErr(w, http.StatusInternalServerError, "não foi possível voltar ao pacote")
+			return
+		}
+		log.Printf("desktop: atualizações: %s voltou %s à versão do pacote", u.Username, id)
 		d.updList(w)
 	})))
 	// o Webamp atualizado tem prioridade sobre o arquivo do pacote

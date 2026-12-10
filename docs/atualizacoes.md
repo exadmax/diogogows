@@ -1,6 +1,6 @@
 # Atualizações dos componentes de terceiros
 
-**Administração → Atualizações** (só o administrador) funciona como um pequeno *Windows Update* dos componentes de terceiros que vêm no Diogows: mostra a
+**Administração → Diogows Update** (só o administrador) funciona como um pequeno *Windows Update* dos componentes de terceiros que vêm no Diogows: mostra a
 versão **em uso** de cada um, a **mais nova** publicada e a situação. Outros guias: [licencas.md](licencas.md) · [aplicativos.md](aplicativos.md) · [novidades.md](novidades.md).
 
 ## O que é verificado
@@ -9,8 +9,8 @@ versão **em uso** de cada um, a **mais nova** publicada e a situação. Outros 
 |---|---|---|
 | Webamp (Player de Música) | npm (`webamp`) | **Um clique** na tela (veja abaixo) |
 | JS Paint (Paint) | GitHub (último *commit* de `1j01/jspaint`) | À mão: tem ajustes nossos no `index.html` |
-| js-dos e emulators (programas DOS) | npm | À mão: os dois andam juntos |
-| ZetaJS (LiteOffice Completo) | npm | À mão |
+| js-dos e emulators (programas DOS) | npm | **Um clique** no js-dos: atualiza os dois juntos |
+| ZetaJS (LiteOffice Completo) | npm | **Um clique** |
 | EmulatorJS (Emuladores) | GitHub (última *release*) | Nada a fazer: o Diogows usa a estável do CDN. Só vale agir se você copiou uma versão local |
 | go-imap, go-message, go-sasl (e-mail, no Diogows) | proxy.golang.org | À mão: exige recompilar e reinstalar o Diogows |
 
@@ -37,6 +37,13 @@ refaz a pasta `www`, não a `desk`). Reabra o Player de Música para usar a vers
 - Se uma instalação nova trouxer um Webamp **mais novo** que o baixado, o arquivo baixado deixa de valer sozinho.
 - Teste depois: abrir o player, tocar uma faixa, trocar o skin. Uma versão nova pode mudar algo; por isso o botão de voltar.
 
+## Atualizar ZetaJS e programas DOS
+
+Em **Diogows Update**, o botão **Atualizar** baixa os pacotes oficiais sem instalar Node ou executar npm.
+No js-dos, é aplicada a versão exata do motor declarada pelo pacote. Se um dos pacotes falhar na validação,
+nenhum dos dois troca de versão. Feche e reabra o aplicativo após a mudança. **Voltar ao pacote**
+reativa os arquivos da instalação. No LiteOffice, isso troca apenas a biblioteca ZetaJS; a origem do ZetaOffice não muda.
+
 ## Segurança
 
 - Só administrador (rotas `/api/desk/updates*`), com o cabeçalho `X-Desk` e a origem do Diogows como nas demais escritas.
@@ -50,7 +57,7 @@ refaz a pasta `www`, não a `desk`). Reabra o Player de Música para usar a vers
 |---|---|
 | `GET /api/desk/updates` | Lista com versão em uso, mais nova, situação (`atual`, `disponivel`, `informativo`, `erro`, `nao-verificado`), modo (`auto` ou `manual`) e como atualizar |
 | `POST /api/desk/updates/check` | Consulta agora (devolve a lista; `409` se já há uma verificação em andamento) |
-| `POST /api/desk/updates/webamp/apply` | Atualiza o Webamp (os outros respondem `400`) |
+| `POST /api/desk/updates/webamp/apply` | Atualiza o Webamp (ZetaJS e js-dos têm rotas análogas; componentes manuais respondem `400`) |
 | `POST /api/desk/updates/webamp/revert` | Volta à versão do pacote |
 | `GET /vendor/webamp/webamp.bundle.min.js` | O arquivo do Webamp: o baixado, se houver, senão o do pacote |
 
