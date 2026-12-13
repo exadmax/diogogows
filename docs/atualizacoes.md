@@ -8,7 +8,7 @@ versão **em uso** de cada um, a **mais nova** publicada e a situação. Outros 
 | Componente | Onde a versão nova é consultada | Atualizar |
 |---|---|---|
 | Webamp (Player de Música) | npm (`webamp`) | **Um clique** na tela (veja abaixo) |
-| JS Paint (Paint) | GitHub (último *commit* de `1j01/jspaint`) | À mão: tem ajustes nossos no `index.html` |
+| JS Paint (Paint) | GitHub (último *commit* de `1j01/jspaint`) | À mão: tem ajustes nossos no `index.html` e no `src/sessions.js` (sem a chave do Firebase) |
 | js-dos e emulators (programas DOS) | npm | À mão: os dois andam juntos |
 | ZetaJS (LiteOffice Completo) | npm | À mão |
 | EmulatorJS (Emuladores) | GitHub (última *release*) | Nada a fazer: o Diogows usa a estável do CDN. Só vale agir se você copiou uma versão local |

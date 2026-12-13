@@ -11,7 +11,7 @@ registrando a mudança no próprio arquivo ou aqui.
 
 | Componente | Onde | Versão | Licença | Alterações |
 |---|---|---|---|---|
-| **JS Paint** (Isaiah Odhner) — https://github.com/1j01/jspaint | `www/vendor/jspaint/` | commit `53be67a` (09/04/2026) | **MIT** (`www/vendor/jspaint/LICENSE.txt`) | **Só no `index.html`**: CSP fechada (tudo do próprio servidor) e remoção de `pdf.js`, Tracky Mouse e `test-news.js`. Não foram copiados: `lib/pdf.js`, `lib/tracky-mouse`, `lib/firebase.js`, o SDK do Discord, `images/about`, `images/88x31`, `images/bubblegum` e idiomas além de en, pt, pt-br, es, fr, de, it |
+| **JS Paint** (Isaiah Odhner) — https://github.com/1j01/jspaint | `www/vendor/jspaint/` | commit `53be67a` (09/04/2026) | **MIT** (`www/vendor/jspaint/LICENSE.txt`) | **`index.html` e `src/sessions.js`**: no `index.html`, CSP fechada (tudo do próprio servidor) e remoção de `pdf.js`, Tracky Mouse e `test-news.js`. Não foram copiados: `lib/pdf.js`, `lib/tracky-mouse`, `lib/firebase.js`, o SDK do Discord, `images/about`, `images/88x31`, `images/bubblegum` e idiomas além de en, pt, pt-br, es, fr, de, it |
 | **Webamp** (Jordan Eldredge) — https://github.com/captbaritone/webamp | `www/vendor/webamp/webamp.bundle.min.js` | `2.3.1` (npm) | **MIT** (campo `license` do pacote) | Nenhuma (arquivo do pacote, como publicado) |
 | **EmulatorJS** (núcleos do RetroArch em WebAssembly) — https://github.com/EmulatorJS/EmulatorJS | **não vem no pacote**: carregado de `cdn.emulatorjs.org`, ou de `www/vendor/emulatorjs/data/` se você copiar | estável (CDN) | **GPL-3.0**; cada núcleo tem a licença própria (Gambatte, mGBA, Genesis Plus GX, Snes9x, Stella etc.; alguns **só para uso não comercial**: confira antes de redistribuir uma cópia) | Nenhuma ([emuladores.md](emuladores.md)) |
 | **js-dos** (DOSBox e DOSBox-X em WebAssembly) | `www/vendor/js-dos/` | — | **GPL-2.0** | Nenhuma ([desktop.md](desktop.md)) |
@@ -50,7 +50,7 @@ Todas as dependências do Diogows estão em `server/go.mod`. As acrescentadas pa
 A tela **Administração → Atualizações** mostra o que tem versão nova e atualiza o Webamp com um clique ([atualizacoes.md](atualizacoes.md)). Ao atualizar à mão, mude também `www/vendor/components.json`.
 
 - **Webamp:** `npm pack webamp@<versão>` e copie `built/webamp.bundle.min.js` para `www/vendor/webamp/`. Atualize a versão aqui e em `www/vendor/webamp/README.md`.
-- **JS Paint:** clone o repositório, copie de novo as mesmas pastas listadas acima e **refaça o ajuste do `index.html`** (a CSP e as remoções). Teste abrir e salvar no Paint do Diogows.
+- **JS Paint:** clone o repositório, copie de novo as mesmas pastas listadas acima e **refaça o ajuste do `index.html`** (a CSP e as remoções) e **apague de novo o `apiKey` do Firebase em `src/sessions.js`**. Teste abrir e salvar no Paint do Diogows.
 - **Bibliotecas Go:** `cd server && go get <módulo>@<versão> && go mod tidy && go vet ./... && go test ./...`.
 - Em qualquer caso, atualize este arquivo e [novidades.md](novidades.md).
 

@@ -226,7 +226,9 @@ class FirebaseSession {
 			var script = document.createElement("script");
 			script.addEventListener("load", () => {
 				const config = {
-					apiKey: "AIzaSyBgau8Vu9ZE8u_j0rp-Lc044gYTX5O3X9k",
+					// Diogows: chave do Firebase do JS Paint original removida (alerta de segredo do GitHub).
+					// As sessões compartilhadas pelo Firebase não funcionam aqui: a CSP do index.html bloqueia o Firebase.
+					apiKey: "",
 					authDomain: "jspaint.firebaseapp.com",
 					databaseURL: "https://jspaint.firebaseio.com",
 					projectId: "firebase-jspaint",
