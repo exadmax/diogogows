@@ -63,7 +63,7 @@ var updCatalog = []updComp{
 	{ID: "emulatorjs", Name: "EmulatorJS (Emuladores de consoles)", License: "GPL-3.0", Kind: "release", Ref: "EmulatorJS/EmulatorJS", Mode: "manual", CDN: true,
 		How: "O Diogows carrega a versão estável do CDN do EmulatorJS, então já usa a mais nova sem você fazer nada. Só vale agir se você copiou uma versão local para vendor/emulatorjs/data/."},
 	{ID: "go-imap", Name: "go-imap (e-mail, no Diogows)", License: "MIT", Kind: "go", Ref: "github.com/emersion/go-imap/v2", Mode: "manual",
-		How: "Exige recompilar o Diogows: cd server && go get github.com/emersion/go-imap/v2@latest && go mod tidy && go vet ./... && go test ./... e então empacotar e instalar."},
+		How: "A atualização do e-mail chega numa nova versão testada do Diogows. A troca do servidor preserva os dados e reinicia o serviço."},
 	{ID: "go-message", Name: "go-message (e-mail, no Diogows)", License: "MIT", Kind: "go", Ref: "github.com/emersion/go-message", Mode: "manual",
 		How: "Exige recompilar o Diogows (go get, go mod tidy, go vet e go test, depois empacotar e instalar)."},
 	{ID: "go-sasl", Name: "go-sasl (e-mail, no Diogows)", License: "MIT", Kind: "go", Ref: "github.com/emersion/go-sasl", Mode: "manual",
@@ -573,6 +573,11 @@ func (d *deskAPI) registerUpdates(mux *http.ServeMux) {
 			}
 		}
 		d.upd.mu.Unlock()
+		if id == "js-dos" {
+			if err := d.resumeDOSAuto(); err != nil {
+				log.Printf("desktop: DOS atualizado, mas a pausa automática não foi removida: %v", err)
+			}
+		}
 		log.Printf("desktop: atualizações: %s aplicou %v", u.Username, versions)
 		d.updList(w)
 	})))
@@ -587,6 +592,12 @@ func (d *deskAPI) registerUpdates(mux *http.ServeMux) {
 			return
 		}
 		defer d.upd.applyMu.Unlock()
+		if updGroup(id) == "js-dos" {
+			if err := d.pauseDOSAuto(); err != nil {
+				deskErr(w, http.StatusInternalServerError, "não foi possível pausar as atualizações DOS")
+				return
+			}
+		}
 		if id == "webamp" {
 			d.removeOverlay()
 		} else if err := os.Remove(filepath.Join(d.assetsRoot(updGroup(id)), "active.json")); err != nil && !os.IsNotExist(err) {
@@ -628,6 +639,8 @@ func (d *deskAPI) startUpdates() {
 			if due {
 				if err := d.updCheck(context.Background()); err != nil {
 					log.Printf("desktop: atualizações: %v", err)
+				} else {
+					d.autoApplyDOS(context.Background())
 				}
 			}
 			time.Sleep(time.Hour)

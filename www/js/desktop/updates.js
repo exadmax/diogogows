@@ -15,7 +15,7 @@
       const msg = el('div', { className: 'err', style: 'padding:0 10px' });
       const list = el('div', { className: 'ulist' });
       body.append(el('div', { className: 'tb' }, bCheck, el('span', { className: 'sp' }), info), msg, list,
-        el('div', { className: 'meta', style: 'padding:6px 10px', textContent: 'A consulta só lê números de versão em três endereços fixos. Instale os componentes compatíveis aqui, sem terminal. Os demais precisam de uma nova versão do Diogows.' }));
+        el('div', { className: 'meta', style: 'padding:6px 10px', textContent: 'O DOS e o motor são atualizados juntos na verificação agendada. Se voltar ao pacote, a atualização automática do DOS fica pausada até você atualizar pelo painel. Atualizações de e-mail chegam com uma nova versão do Diogows.' }));
       let open = '';
       const draw = j => {
         info.textContent = 'Última verificação: ' + when(j.checked_at) + (j.auto_days > 0 ? ' · automática a cada ' + j.auto_days + ' dia' + (j.auto_days > 1 ? 's' : '') : ' · automática desligada');

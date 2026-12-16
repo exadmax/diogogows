@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
@@ -72,7 +73,7 @@ func TestDiogowsUpdateAssets(t *testing.T) {
 			_, _ = w.Write(p.b)
 			return
 		}
-		if (name == "emulators" && parts[2] != "8.5.3") || (name != "emulators" && parts[2] != "latest") {
+		if (name == "emulators" && parts[2] != "8.5.3") || (name != "emulators" && parts[2] != "latest" && !(name == "js-dos" && parts[2] == "8.5.4")) {
 			http.NotFound(w, r)
 			return
 		}
@@ -132,8 +133,12 @@ func TestDiogowsUpdateAssets(t *testing.T) {
 	expect("POST", dosPath, admin, 502, "arquivos esperados")
 	expect("GET", "/vendor/js-dos/js-dos.js", "", 200, "factory dos")
 	expect("GET", "/vendor/js-dos/emulators/emulators.js", "", 200, "factory engine")
+	e.d.upd.res["js-dos"] = updResult{Latest: "8.5.4"}
+	e.d.autoApplyDOS(context.Background())
+	expect("GET", "/vendor/js-dos/current.json", "", 200, "factory")
 	engine = testAssetTar(t, updEngineFiles, "new ")
-	expect("POST", dosPath, admin, 200, `"installed":"8.5.4"`)
+	e.d.autoApplyDOS(context.Background())
+	expect("GET", "/api/desk/updates", admin, 200, `"installed":"8.5.4"`)
 	expect("GET", "/vendor/js-dos/js-dos.js", "", 200, "new js-dos.js")
 	expect("GET", "/vendor/js-dos/emulators/emulators.js", "", 200, "new emulators/emulators.js")
 	w := e.req("GET", "/vendor/js-dos/emulators/wdosbox.wasm", nil, "")
@@ -146,6 +151,7 @@ func TestDiogowsUpdateAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("POST", "/api/desk/updates/js-dos/revert", admin, 200, `"installed":"8.5.2"`)
+	e.d.autoApplyDOS(context.Background())
 	expect("GET", "/vendor/js-dos/current.json", "", 200, "factory")
 	expect("GET", "/vendor/js-dos/build/"+snap.Release+"/emulators/emulators.js", "", 200, "new emulators/emulators.js")
 	expect("GET", "/vendor/js-dos/build/factory/emulators/emulators.js", "", 200, "factory engine")

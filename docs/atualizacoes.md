@@ -74,3 +74,10 @@ reativa os arquivos da instalação. No LiteOffice, isso troca apenas a bibliote
 | Catálogo, consulta, instalação do Webamp, rotas | `server/desk_updates.go` (+ `desk_updates_test.go`) |
 | Versões dos arquivos do pacote | `www/vendor/components.json` |
 | Tela e aviso | `www/js/desktop/updates.js` |
+
+## Instalação agendada e atualizações do servidor
+
+- Na verificação agendada do Diogows, o js-dos é atualizado automaticamente quando há uma versão estável mais nova; o pacote exato do motor declarado nessa versão é aplicado junto. Sessões abertas continuam com sua versão. Falha de download ou validação mantém a instalação anterior.
+- Se o administrador voltar ao pacote, a instalação automática de DOS fica pausada. Uma instalação manual bem-sucedida pelo painel volta a habilitá-la. `desk.updates.checkDays` negativo desliga toda a rotina agendada.
+- go-imap é compilado no executável; o navegador não executa comandos nem instala dependências Go. O procedimento de manutenção aplica um build previamente testado e reinicia o serviço Linux. Não há promoção automática de qualquer beta publicada por terceiros.
+- O script `server/apply-tested-update.sh` aplica a atualização focalizada do executável e da interface de DOS a uma instalação existente em `/opt/diogows`. Recebe a pasta de staging e o hash SHA-256 do manifesto conhecido pelo operador. O manifesto é gerado na ordem `diogows VERSION www/emulator.html www/js/desktop/updates.js`. A versão deve subir. O serviço precisa rodar na conta do operador, com `Restart=always`. Configuração, banco e documentos não são substituídos. Se o processo novo não passar na checagem do serviço, banco e arquivos web, a versão anterior é restaurada. Execute apenas para o pacote específico deste procedimento, não para releases que alterem outros arquivos ou migrem dados.

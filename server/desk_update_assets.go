@@ -158,11 +158,15 @@ func (d *deskAPI) updPackage(ctx context.Context, name, version string, files ma
 }
 
 func (d *deskAPI) updApplyAssets(ctx context.Context, group string) (map[string]string, error) {
+	return d.updApplyAssetsVersion(ctx, group, "latest")
+}
+
+func (d *deskAPI) updApplyAssetsVersion(ctx context.Context, group, version string) (map[string]string, error) {
 	spec := updZetaFiles
 	if group == "js-dos" {
 		spec = updDosFiles
 	}
-	m, files, err := d.updPackage(ctx, group, "latest", spec)
+	m, files, err := d.updPackage(ctx, group, version, spec)
 	if err != nil {
 		return nil, err
 	}
