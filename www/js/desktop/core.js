@@ -209,7 +209,12 @@
       kids.push(pw, DK.el('div', { className: 'err', textContent: o.error || '' }), DK.el('div', { className: 'row' }, ok, no));
       const form = DK.el('form', { className: 'card' });
       form.append.apply(form, kids);
-      ov.append(form); document.body.append(ov);
+      ov.append(form);
+      const modal = document.querySelector('dialog:modal');
+      (modal || document.body).append(ov);
+      if (modal) ov.onkeydown = e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); no.click(); }
+      };
       (o.askUser ? user : pw).focus();
       no.onclick = () => { ov.remove(); reject(new Error('Cancelado.')); };
       form.onsubmit = e => { e.preventDefault(); ov.remove(); resolve({ user: user.value.trim(), password: pw.value }); };

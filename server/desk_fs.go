@@ -276,15 +276,15 @@ func (l localFS) Remove(ctx context.Context, p string) error {
 }
 
 func (l localFS) Rename(ctx context.Context, from, to string) error {
-	a, err := l.real(from)
+	_, err := l.real(from)
 	if err != nil {
 		return err
 	}
-	b, err := l.real(to)
+	_, err = l.real(to)
 	if err != nil {
 		return err
 	}
-	return osErr(os.Rename(a, b))
+	return osErr(l.renameExclusive(from, to))
 }
 
 // ---------- sudo: o computador como root, por comandos `sudo -n` (só Linux) ----------
@@ -417,7 +417,12 @@ func (sudoFS) Remove(ctx context.Context, p string) error {
 }
 
 func (sudoFS) Rename(ctx context.Context, from, to string) error {
-	_, err := sudoRun(ctx, nil, "mv", "--", cleanAPIPath(from), cleanAPIPath(to))
+	_, err := sudoRun(ctx, nil, "mv", "-nT", "--", cleanAPIPath(from), cleanAPIPath(to))
+	if err == nil {
+		if _, statErr := (sudoFS{}).Stat(ctx, from); statErr == nil {
+			return fsErr(409, "o arquivo de origem não foi movido")
+		}
+	}
 	return sudoWrap(err)
 }
 
@@ -435,6 +440,7 @@ func (d *deskAPI) registerFS(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/desk/fs/read", d.guard(false, false, d.fsRead))
 	mux.HandleFunc("PUT /api/desk/fs/file", d.guard(false, false, d.fsPut))
 	mux.HandleFunc("POST /api/desk/fs/mkdir", d.guard(false, false, d.fsMkdir))
+	mux.HandleFunc("POST /api/desk/fs/copy", d.guard(false, false, d.fsCopy))
 	mux.HandleFunc("POST /api/desk/fs/move", d.guard(false, false, d.fsMove))
 	mux.HandleFunc("DELETE /api/desk/fs", d.guard(false, false, d.fsDelete))
 }

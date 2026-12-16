@@ -124,6 +124,118 @@
         try { await guard(() => DK.api('POST', '/fs/move', { space: st.space, sudo: st.sudo, from: from, to: to })); load(); } catch (e) { fail(e); }
       }
 
+      function nameDialog(item) {
+        const space = item ? item.space : st.space;
+        const sudoMode = item ? item.sudo : st.sudo;
+        const dir = item ? item.path.slice(0, item.path.lastIndexOf('/')) || '/' : st.path;
+        const title = item ? 'Renomear' : 'Nova pasta';
+        const dialog = el('dialog');
+        dialog.setAttribute('aria-label', title);
+        const input = el('input', { value: item ? item.name : 'Nova pasta', required: true });
+        const cancel = el('button', { type: 'button', textContent: 'Cancelar', onclick: () => dialog.close() });
+        const ok = el('button', { type: 'submit', className: 'pri', textContent: item ? 'Renomear' : 'Criar' });
+        const form = el('form', { className: 'card' }, el('h1', { textContent: title }),
+          el('label', { textContent: 'Nome' }, input), el('div', { className: 'row' }, ok, cancel));
+        input.oninput = () => input.setCustomValidity('');
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (!dialog.open) return;
+          const name = input.value;
+          if (!name.trim() || name === '.' || name === '..' || /[\\/\x00-\x1f]/.test(name) || new TextEncoder().encode(name).length > 255) {
+            input.setCustomValidity('Informe um nome válido de até 255 bytes, sem barras nem caracteres de controle.');
+            input.reportValidity();
+            return;
+          }
+          dialog.close();
+          if (item && name === item.name) return;
+          const dest = DK.joinPath(dir, name);
+          const data = { space, sudo: sudoMode };
+          const send = () => item
+            ? DK.api('POST', '/fs/move', { ...data, from: item.path, to: dest })
+            : DK.api('POST', '/fs/mkdir', { ...data, path: dest });
+          try {
+            if (space === 'machine') await DK.withUnlock('explorer', sudoMode, send);
+            else await send();
+            if (body.isConnected && st.space === space && st.sudo === sudoMode && st.path === dir) await load();
+          } catch (e) { fail(e); }
+        };
+        dialog.onclose = () => dialog.remove();
+        dialog.append(form);
+        body.append(dialog);
+        dialog.showModal();
+        input.select();
+        input.focus();
+      }
+
+      function transfer(item, action) {
+        if (item.sudo && action === 'Copiar') { status.textContent = 'Saia do modo sudo para copiar arquivos.'; return; }
+        const dialog = el('dialog', { className: 'transfer-dialog' });
+        dialog.setAttribute('aria-label', action);
+        const title = el('h1', { textContent: action + ' ' + item.name });
+        const dest = el('p');
+        const folders = el('select', { size: 6 });
+        folders.setAttribute('aria-label', 'Pastas de destino');
+        const error = el('div', { className: 'err' });
+        error.setAttribute('role', 'alert');
+        const up = el('button', { textContent: 'Subir' });
+        const open = el('button', { textContent: 'Abrir pasta' });
+        const ok = el('button', { className: 'pri', textContent: action + ' aqui' });
+        const cancel = el('button', { textContent: 'Cancelar', onclick: () => dialog.close() });
+        const run = fn => item.space === 'machine' ? DK.withUnlock('explorer', item.sudo, fn) : fn();
+        const scope = { space: item.space, sudo: item.sudo };
+        let current, parent, busy = false;
+        function controls(locked) {
+          busy = locked;
+          folders.disabled = locked;
+          up.disabled = locked || !parent;
+          open.disabled = locked || !folders.value;
+          ok.disabled = locked || !current || DK.joinPath(current, item.name) === item.path;
+        }
+        async function browse(path) {
+          if (busy) return;
+          controls(true);
+          error.textContent = '';
+          try {
+            const query = new URLSearchParams({ space: item.space, path });
+            if (item.sudo) query.set('sudo', '1');
+            const data = await run(async () => {
+              if (!dialog.open) throw new Error('Cancelado.');
+              try { return await DK.api('GET', '/fs/list?' + query); }
+              catch (e) { if (!dialog.open) throw new Error('Cancelado.'); throw e; }
+            });
+            current = data.path;
+            parent = data.parent;
+            dest.textContent = 'Destino: ' + current;
+            folders.replaceChildren(...data.entries.filter(e => e.type === 'dir')
+              .map(e => el('option', { value: e.path, textContent: e.name })));
+            folders.selectedIndex = folders.length ? 0 : -1;
+          } catch (e) { error.textContent = e.message; }
+          finally { controls(false); }
+        }
+        up.onclick = () => browse(parent);
+        open.onclick = folders.ondblclick = () => { if (folders.value) browse(folders.value); };
+        ok.onclick = async () => {
+          if (busy || ok.disabled) return;
+          controls(true);
+          cancel.disabled = true;
+          dialog.oncancel = e => e.preventDefault();
+          try {
+            const to = DK.joinPath(current, item.name);
+            await run(() => DK.api('POST', action === 'Copiar' ? '/fs/copy' : '/fs/move', { ...scope, from: item.path, to }));
+            dialog.close();
+            await load();
+            status.textContent = (action === 'Copiar' ? 'Arquivo copiado para ' : 'Arquivo movido para ') + to;
+          } catch (e) { error.textContent = e.message; }
+          finally { controls(false); cancel.disabled = false; dialog.oncancel = null; }
+        };
+        dialog.onclose = () => dialog.remove();
+        dialog.append(title, dest, folders, el('div', { className: 'row' }, up, open),
+          error, el('div', { className: 'row' }, ok, cancel));
+        body.append(dialog);
+        dialog.showModal();
+        browse(item.path.slice(0, item.path.lastIndexOf('/')) || '/');
+      }
+
       function draw() {
         flist.replaceChildren();
         const t = el('table'), tbody = el('tbody'); t.append(tbody); flist.append(t);
@@ -142,7 +254,7 @@
           tr.append(el('td', { className: 'n', textContent: DK.iconOf(it) + ' ' + e.name, onclick: open, title: 'Clique para abrir' }),
             el('td', { className: 'meta', textContent: k === 'folder' ? '' : DK.fmtSize(e.size) }),
             el('td', { className: 'meta', textContent: DK.fmtDate(e.mtime) }));
-          const rename = () => { const n = prompt('Novo nome:', e.name); if (n && n !== e.name) move(e.path, DK.joinPath(st.path, n)); };
+          const rename = () => nameDialog(it);
           const del = async () => {
             if (!confirm('Apagar “' + e.name + '”' + (k === 'folder' ? ' e tudo que há dentro' : '') + '?' + (st.sudo ? '\n\nVocê está em modo sudo (root).' : ''))) return;
             try { await guard(() => DK.api('DELETE', '/fs' + q('&path=' + encodeURIComponent(e.path)))); load(); } catch (x) { fail(x); }
@@ -164,6 +276,12 @@
           const a = el('td', { className: 'a' });
           if (!o.pick) {
             a.append(el('button', { textContent: 'Renomear', onclick: rename }));
+            if (it.type === 'file') {
+              a.classList.add('file-actions');
+              for (const action of ['Copiar', 'Mover']) {
+                a.append(' ', el('button', { textContent: action, onclick: () => transfer(it, action) }));
+              }
+            }
             if (e.type === 'file') a.append(' ', el('a', { href: DK.fileUrl(it, 'download'), textContent: 'Baixar', download: e.name, style: 'font-size:12px' }));
             a.append(' ', el('button', { className: 'del', textContent: 'Apagar', onclick: del }));
           }
@@ -218,10 +336,7 @@
       };
       up.onclick = () => { if (st.parent) go(st.parent); };
       rf.onclick = load;
-      nf.onclick = async () => {
-        const n = prompt('Nome da pasta:', 'Nova pasta'); if (!n) return;
-        try { await guard(() => DK.api('POST', '/fs/mkdir', { space: st.space, sudo: st.sudo, path: DK.joinPath(st.path, n) })); load(); } catch (e) { fail(e); }
-      };
+      nf.onclick = () => nameDialog();
       nt.onclick = () => DK.notepadApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
       nd.onclick = () => DK.docApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
       ns.onclick = () => DK.sheetApp({ dir: { space: st.space, sudo: st.sudo, path: st.path }, onSaved: load });
